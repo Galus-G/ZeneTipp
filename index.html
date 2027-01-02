@@ -68,10 +68,10 @@ const player=new Audio(); let actx=null;
 player.onended=player.onpause=player.onplaying=()=>render();
 function click(){try{
  actx=actx||new AudioContext();actx.resume();
- const len=actx.sampleRate*.012|0,buf=actx.createBuffer(1,len,actx.sampleRate),d=buf.getChannelData(0);
+ const len=actx.sampleRate*.018|0,buf=actx.createBuffer(1,len,actx.sampleRate),d=buf.getChannelData(0);
  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(len/6));
  const src=actx.createBufferSource(),f=actx.createBiquadFilter(),g=actx.createGain();
- src.buffer=buf;f.type="bandpass";f.frequency.value=2200;f.Q.value=1;g.gain.value=.15;
+ src.buffer=buf;f.type="bandpass";f.frequency.value=2200;f.Q.value=1;g.gain.value=.7;
  src.connect(f).connect(g).connect(actx.destination);src.start();
 }catch(e){}}
 let held=false;
@@ -117,6 +117,7 @@ function pickSong(){
  let free=list.filter(s=>!played.has(key+s[0]+s[1])); if(!free.length)free=list;
  const s=free[Math.random()*free.length|0]; played.add(key+s[0]+s[1]); return s;
 }
+let misses=0;
 async function nextSong(){
  clearInterval(timer); const seq=++loadSeq;
  secret=pickSong();
@@ -127,7 +128,9 @@ async function nextSong(){
  sync();
  const url=await findPreview(secret[0],secret[1]);
  if(seq!==loadSeq||mode!=="host")return;
- S.url=url; S.loading=false; sync();
+ /* no preview: pick another song in the same mode; give up after 6 in a row (e.g. iTunes unreachable) */
+ if(!url&&++misses<6){setTimeout(()=>{if(seq===loadSeq&&mode==="host")nextSong()},600);return}
+ misses=0; S.url=url; S.loading=false; sync();
  if(S.started)startTimer();
 }
 function startTimer(){clearInterval(timer);if(S.url)timer=setInterval(()=>{
