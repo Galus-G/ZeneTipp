@@ -12,3 +12,5 @@ Videojáték tipp
 
 Az alábbi linken tudtok játékot indítani:
 https://galus-g.github.io/ZeneTipp/
+
+A realease--ben lévő android-os verzió helyi wifi-s kapcsolattal működik, de csak maximum 4 fővel.
