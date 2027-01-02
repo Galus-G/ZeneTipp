@@ -87,6 +87,37 @@ function setAudio(url,autoplay){
  player.src=url; if(autoplay)player.play().catch(()=>{});
 }
 
+/* ---------- rewards: synth jingles + victory song (only on the scorer's / winner's device) ---------- */
+const party=new Audio(); let partyReady=false, cheered="";
+const SILENCE="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+function unlockParty(){if(partyReady)return;partyReady=true;party.src=SILENCE;party.play().catch(()=>{partyReady=false})}
+function synth(notes,step){try{
+ actx=actx||new AudioContext();actx.resume();
+ let at=actx.currentTime+.02;
+ for(const [midi,len] of notes){
+  const o=actx.createOscillator(),g=actx.createGain(),d=len*step;
+  o.type="square";o.frequency.value=440*2**((midi-69)/12);
+  g.gain.setValueAtTime(.12,at);g.gain.exponentialRampToValueAtTime(.001,at+d*.95);
+  o.connect(g).connect(actx.destination);o.start(at);o.stop(at+d);at+=d;
+ }
+}catch(e){}}
+/* original jingles */
+function praise(){synth([[72,1],[76,1],[79,1],[84,3]],.09)}
+function fanfare(){synth([[67,1],[72,1],[76,1],[79,2],[76,1],[79,1],[81,1],[83,1],[84,5]],.14)}
+const VICTORY=[["We Are the Champions","Queen"],["We Will Rock You","Queen"],["Don't Stop Me Now","Queen"],["Eye of the Tiger","Survivor"],["The Final Countdown","Europe"],["The Best","Tina Turner"],["Celebration","Kool & The Gang"],["Holding Out for a Hero","Bonnie Tyler"],["Hall of Fame","The Script"],["Gonna Fly Now","Bill Conti"]];
+async function victory(key){
+ fanfare();
+ const [title,artist]=VICTORY[Math.random()*VICTORY.length|0];
+ const [url]=await Promise.all([findPreview(title,artist),new Promise(r=>setTimeout(r,2200))]);
+ if(url&&cheered===key){party.src=url;party.play().catch(()=>{})}
+}
+function celebrate(){
+ if(!S||!S.revealed){if(cheered){cheered="";party.pause()}return}
+ const key=room+":"+S.turn+":"+me;
+ if(cheered===key)return; cheered=key;
+ if(S.over&&S.winner===me)victory(key);else if(S.points&&S.points[me]>0)praise();
+}
+
 /* ---------- iTunes preview (JSONP, no CORS problem) ---------- */
 function itunes(term){return new Promise(res=>{
  const cb="it_"+Math.random().toString(36).slice(2), sc=document.createElement("script");
@@ -329,6 +360,7 @@ function gameView(){
  return h;
 }
 function render(){
+ celebrate();
  document.documentElement.lang=lang;
  $("#app").innerHTML=mode==="menu"?menuView():gameView();
 }
@@ -338,7 +370,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]"); if(!b)return;
- const a=b.dataset.a, v=b.dataset.v; click();
+ const a=b.dataset.a, v=b.dataset.v; click(); unlockParty();
  if(a==="lang"){lang=v;store.set("lang",v)}
  else if(a==="cat"){cat=v;store.set("cat",v);if(mode==="host"){S.cat=v;if(!S.over)nextSong()}}
  else if((a==="host"||a==="join")&&!myName.trim()){notice=t().needName;render();$("#name").focus();return}
