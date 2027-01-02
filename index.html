@@ -87,35 +87,51 @@ function setAudio(url,autoplay){
  player.src=url; if(autoplay)player.play().catch(()=>{});
 }
 
-/* ---------- rewards: synth jingles + victory song (only on the scorer's / winner's device) ---------- */
-const party=new Audio(); let partyReady=false, cheered="";
-const SILENCE="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
-function unlockParty(){if(partyReady)return;partyReady=true;party.src=SILENCE;party.play().catch(()=>{partyReady=false})}
-function synth(notes,step){try{
+/* ---------- rewards: synth jingles + victory tune (only on the scorer's / winner's device) ---------- */
+let cheered="", voices=[];
+function tone(midi,at,d,type,vol){
+ const o=actx.createOscillator(),g=actx.createGain();
+ o.type=type;o.frequency.value=440*2**((midi-69)/12);
+ g.gain.setValueAtTime(vol,at);g.gain.setValueAtTime(vol*.8,at+d*.6);g.gain.exponentialRampToValueAtTime(.001,at+d*.95);
+ o.connect(g).connect(actx.destination);o.start(at);o.stop(at+d);voices.push(o);
+}
+/* score format: "C#5:2" = note, octave, length in steps. Returns the end time. */
+const midiOf=n=>{const m=/^([A-G])(#?)(\d)$/.exec(n);return 12*(Number(m[3])+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0)};
+function synth(score,step,start){try{
  actx=actx||new AudioContext();actx.resume();
- let at=actx.currentTime+.02;
- for(const [midi,len] of notes){
-  const o=actx.createOscillator(),g=actx.createGain(),d=len*step;
-  o.type="square";o.frequency.value=440*2**((midi-69)/12);
-  g.gain.setValueAtTime(.12,at);g.gain.exponentialRampToValueAtTime(.001,at+d*.95);
-  o.connect(g).connect(actx.destination);o.start(at);o.stop(at+d);at+=d;
+ let at=Math.max(start||0,actx.currentTime+.02);
+ for(const item of score.split(" ")){
+  const [n,len]=item.split(":"),d=len*step,m=midiOf(n);
+  tone(m,at,d,"square",.1); tone(m-12,at,d,"triangle",.16); at+=d;
  }
-}catch(e){}}
-/* original jingles */
-function praise(){synth([[72,1],[76,1],[79,1],[84,3]],.09)}
-function fanfare(){synth([[67,1],[72,1],[76,1],[79,2],[76,1],[79,1],[81,1],[83,1],[84,5]],.14)}
-const VICTORY=[["We Are the Champions","Queen"],["We Will Rock You","Queen"],["Don't Stop Me Now","Queen"],["Eye of the Tiger","Survivor"],["The Final Countdown","Europe"],["The Best","Tina Turner"],["Celebration","Kool & The Gang"],["Holding Out for a Hero","Bonnie Tyler"],["Hall of Fame","The Script"],["Gonna Fly Now","Bill Conti"]];
-async function victory(key){
- fanfare();
- const [title,artist]=VICTORY[Math.random()*VICTORY.length|0];
- const [url]=await Promise.all([findPreview(title,artist),new Promise(r=>setTimeout(r,2200))]);
- if(url&&cheered===key){party.src=url;party.play().catch(()=>{})}
+ return at;
+}catch(e){return 0}}
+function hush(){voices.forEach(o=>{try{o.stop()}catch(e){}});voices=[]}
+function praise(){synth("C5:1 E5:1 G5:1 C6:3",.09)}
+function fanfare(){return synth("G4:1 C5:1 E5:1 G5:2 E5:1 G5:1 A5:1 B5:1 C6:5",.13)}
+/* public-domain melodies only: [name, step in seconds, score] */
+const VICTORY=[
+ ["Beethoven: Örömóda",.15,"E5:2 E5:2 F5:2 G5:2 G5:2 F5:2 E5:2 D5:2 C5:2 C5:2 D5:2 E5:2 E5:3 D5:1 D5:4 E5:2 E5:2 F5:2 G5:2 G5:2 F5:2 E5:2 D5:2 C5:2 C5:2 D5:2 E5:2 D5:3 C5:1 C5:4"],
+ ["Rossini: Tell Vilmos",.11,"G4:1 G4:1 G4:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 D5:2 E5:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 E5:1 E5:1 D5:2 B4:2 G4:2 G4:1 G4:1 G4:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 D5:2 E5:2 C5:1 E5:1 G5:4 F5:1 E5:1 D5:1 C5:2 E5:2 C5:4"],
+ ["Offenbach: Kánkán",.1,"C5:4 D5:1 F5:1 E5:1 D5:1 G5:2 G5:2 G5:1 A5:1 E5:1 F5:1 D5:2 D5:2 D5:1 F5:1 E5:1 D5:1 C5:1 C6:1 B5:1 A5:1 G5:1 F5:1 E5:1 D5:1 C5:4 D5:1 F5:1 E5:1 D5:1 G5:2 G5:2 G5:1 A5:1 E5:1 F5:1 D5:2 D5:2 D5:1 F5:1 E5:1 D5:1 C5:1 G5:1 D5:1 E5:1 C5:4"],
+ ["Elgar: Pomp and Circumstance",.17,"G5:4 F#5:1 G5:1 A5:2 E5:4 D5:4 C5:2 B4:2 A4:2 B4:2 C5:2 D5:8"],
+ ["For He's a Jolly Good Fellow",.11,"C5:2 E5:4 E5:2 E5:4 D5:2 E5:4 F5:2 E5:6 D5:4 D5:2 D5:4 C5:2 D5:4 E5:2 C5:8"],
+ ["When the Saints Go Marching In",.13,"C5:2 E5:2 F5:2 G5:8 C5:2 E5:2 F5:2 G5:8 C5:2 E5:2 F5:2 G5:4 E5:4 C5:4 E5:4 D5:8"],
+ ["Charpentier: Te Deum",.15,"G4:2 C5:3 C5:1 D5:2 E5:2 C5:2 E5:2 F5:2 G5:6 F5:1 E5:1 F5:2 D5:4 G4:2 C5:6"],
+ ["Händel: Halleluja",.14,"D5:3 A4:1 B4:2 A4:4 D5:3 A4:1 B4:2 A4:4 D5:1 D5:1 D5:2 B4:1 A4:3 D5:1 D5:1 D5:2 B4:1 A4:3 D5:2 D5:1 D5:1 C#5:2 D5:6"],
+ ["Yankee Doodle",.14,"C5:2 C5:2 D5:2 E5:2 C5:2 E5:2 D5:4 C5:2 C5:2 D5:2 E5:2 C5:4 B4:4 C5:2 C5:2 D5:2 E5:2 F5:2 E5:2 D5:2 C5:2 B4:2 G4:2 A4:2 B4:2 C5:4 C5:4"],
+ ["Mozart: Egy kis éji zene",.12,"G5:3 D5:1 G5:3 D5:1 G5:1 D5:1 G5:1 B5:1 D6:4 C6:3 A5:1 C6:3 A5:1 C6:1 A5:1 F#5:1 A5:1 D5:4"]
+];
+function victory(){
+ hush();
+ const [,step,score]=VICTORY[Math.random()*VICTORY.length|0];
+ synth(score,step,fanfare()+.3);
 }
 function celebrate(){
- if(!S||!S.revealed){if(cheered){cheered="";party.pause()}return}
+ if(!S||!S.revealed){if(cheered){cheered="";hush()}return}
  const key=room+":"+S.turn+":"+me;
  if(cheered===key)return; cheered=key;
- if(S.over&&S.winner===me)victory(key);else if(S.points&&S.points[me]>0)praise();
+ if(S.over&&S.winner===me)victory();else if(S.points&&S.points[me]>0)praise();
 }
 
 /* ---------- iTunes preview (JSONP, no CORS problem) ---------- */
@@ -370,7 +386,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]"); if(!b)return;
- const a=b.dataset.a, v=b.dataset.v; click(); unlockParty();
+ const a=b.dataset.a, v=b.dataset.v; click();
  if(a==="lang"){lang=v;store.set("lang",v)}
  else if(a==="cat"){cat=v;store.set("cat",v);if(mode==="host"){S.cat=v;if(!S.over)nextSong()}}
  else if((a==="host"||a==="join")&&!myName.trim()){notice=t().needName;render();$("#name").focus();return}
